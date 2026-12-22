@@ -1,211 +1,194 @@
-﻿using DoubleDouble;
+using DoubleDouble;
 using DoubleDoubleComplex;
 using DoubleDoubleIntegrate;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 
 namespace DoubleDoubleComplexIntegrate {
     public static class ComplexIntegral {
+        private const int stencil_radius = 16;
+        private static readonly ddouble[] derivative_weights = CreateDerivativeWeights();
 
-        public static (Complex value, ddouble error) Integrate(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, GaussKronrodOrder order = GaussKronrodOrder.G31K63) {
-            ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)> ps = GaussKronrodPoints.Table[order];
+        /// <summary>Integrates over a smooth path using a numerical derivative of <paramref name="c"/>.</summary>
+        /// <remarks>The error is the difference between the quadrature rules. It excludes any error shared by their numerical derivatives.</remarks>
+        public static (Complex value, ddouble error) Integrate(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b,
+            GaussKronrodOrder order = GaussKronrodOrder.G31K63) {
 
-            Complex sg = ddouble.Zero, sk = ddouble.Zero;
-            ddouble r = b - a;
-
-            if (!Complex.IsFinite(r)) {
-                throw new ArgumentException("Invalid integation interval.", $"{nameof(a)},{nameof(b)}");
-            }
-
-            for (int i = 0; i < ps.Count; i++) {
-                ddouble x = ps[i].x;
-                ddouble u = x * r + a;
-
-                Complex y = f(c(u));
-
-                sk += ps[i].wk * y;
-
-                if ((i & 1) == 1) {
-                    sg += ps[i].wg * y;
-                }
-            }
-
-            Complex cr = c(b) - c(a);
-
-            sk *= cr;
-            sg *= cr;
-
-            ddouble error = (sk - sg).Norm;
-
-            return (sk, error);
+            return IntegrateCore(f, c, null, a, b, order);
         }
 
-        private static (Complex value, ddouble error, long eval_points) UnlimitedIntegrateFiniteInterval(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order) {
-            Stack<(ddouble a, ddouble b, ddouble eps)> stack = new();
-            stack.Push((a, (a + b) / 2, eps));
-            stack.Push(((a + b) / 2, b, eps));
+        /// <summary>Integrates over a path using <paramref name="dc"/> as the derivative of <paramref name="c"/>.</summary>
+        public static (Complex value, ddouble error) Integrate(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex> dc, ddouble a, ddouble b,
+            GaussKronrodOrder order = GaussKronrodOrder.G31K63) {
 
-            long eval_points_sum = 0;
-            Complex value_sum = 0d;
-            ddouble error_sum = 0d;
-
-            while (stack.Count > 0) {
-                (a, b, eps) = stack.Pop();
-
-                (Complex value, ddouble error) = Integrate(f, c, a, b, order);
-
-                long eval_points = 1 + 2 * (int)order;
-                eval_points_sum += eval_points;
-
-                if (!(error > eps)) {
-                    value_sum += value;
-                    error_sum += error;
-                    continue;
-                }
-
-                ddouble h = ddouble.Ldexp(a + b, -1), eps_half = ddouble.Ldexp(eps, -1);
-                stack.Push((a, h, eps_half));
-                stack.Push((h, b, eps_half));
-            }
-
-            return (value_sum, error_sum, eval_points_sum);
+            ArgumentNullException.ThrowIfNull(dc);
+            return IntegrateCore(f, c, dc, a, b, order);
         }
 
-        private static (Complex value, ddouble error, long eval_points) LimitedDepthIntegrateFiniteInterval(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order, int maxdepth) {
-            Debug.Assert(maxdepth >= 0);
+        /// <summary>Adaptively integrates over a smooth path using a numerical derivative of <paramref name="c"/>.</summary>
+        /// <inheritdoc cref="AdaptiveIntegrate(Func{Complex, Complex}, Func{ddouble, Complex}, Func{ddouble, Complex}, ddouble, ddouble, ddouble, GaussKronrodOrder, int, long)" path="/remarks"/>
+        public static (Complex value, ddouble error, long eval_points) AdaptiveIntegrate(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps,
+            GaussKronrodOrder order = GaussKronrodOrder.G31K63, int maxdepth = -1, long discontinue_eval_points = -1) {
 
-            Stack<(ddouble a, ddouble b, ddouble eps, int depth)> stack = new();
-            stack.Push((a, (a + b) / 2, eps, maxdepth));
-            stack.Push(((a + b) / 2, b, eps, maxdepth));
-
-            long eval_points_sum = 0;
-            Complex value_sum = 0d;
-            ddouble error_sum = 0d;
-
-            while (stack.Count > 0) {
-                (a, b, eps, int depth) = stack.Pop();
-
-                (Complex value, ddouble error) = Integrate(f, c, a, b, order);
-
-                long eval_points = 1 + 2 * (int)order;
-                eval_points_sum += eval_points;
-
-                if (!(error > eps) || depth <= 0) {
-                    value_sum += value;
-                    error_sum += error;
-                    continue;
-                }
-
-                ddouble h = ddouble.Ldexp(a + b, -1), eps_half = ddouble.Ldexp(eps, -1);
-                depth -= 1;
-                stack.Push((a, h, eps_half, depth));
-                stack.Push((h, b, eps_half, depth));
-            }
-
-            return (value_sum, error_sum, eval_points_sum);
+            return AdaptiveIntegrateCore(f, c, null, a, b, eps, order, maxdepth, discontinue_eval_points);
         }
 
-        private static (Complex value, ddouble error, long eval_points) LimitedEvalIntegrateFiniteInterval(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order, long discontinue_eval_points) {
-            Debug.Assert(discontinue_eval_points >= 0);
+        /// <summary>Adaptively integrates over a path using <paramref name="dc"/> as the derivative of <paramref name="c"/>.</summary>
+        /// <remarks>
+        /// A zero tolerance selects an automatic tolerance based on the magnitude of the integrand.
+        /// A maximum depth of zero uses a single quadrature panel. A limit of -1 is unrestricted.
+        /// The evaluation budget and returned count cover calls to <paramref name="f"/>.
+        /// A nonempty interval requires at least one panel.
+        /// The returned error estimate can exceed the requested tolerance when subdivision reaches a limit
+        /// or the estimated rounding floor.
+        /// </remarks>
+        public static (Complex value, ddouble error, long eval_points) AdaptiveIntegrate(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex> dc, ddouble a, ddouble b, ddouble eps,
+            GaussKronrodOrder order = GaussKronrodOrder.G31K63, int maxdepth = -1, long discontinue_eval_points = -1) {
 
-            PriorityQueue<(ddouble a, ddouble b, ddouble eps), long> queue = new();
-            queue.Enqueue((a, (a + b) / 2, eps), 0);
-            queue.Enqueue(((a + b) / 2, b, eps), 0);
-
-            long eval_points_sum = 0;
-            Complex value_sum = 0d;
-            ddouble error_sum = 0d;
-
-            while (queue.Count > 0) {
-                (a, b, eps) = queue.Dequeue();
-
-                (Complex value, ddouble error) = Integrate(f, c, a, b, order);
-
-                long eval_points = 1 + 2 * (int)order;
-                eval_points_sum += eval_points;
-
-                if (!(error > eps) || eval_points_sum > discontinue_eval_points) {
-                    value_sum += value;
-                    error_sum += error;
-                    continue;
-                }
-
-                ddouble h = ddouble.Ldexp(a + b, -1), eps_half = ddouble.Ldexp(eps, -1);
-                long priority = double.ILogB((double)error);
-                queue.Enqueue((a, h, eps_half), -priority);
-                queue.Enqueue((h, b, eps_half), -priority);
-            }
-
-            return (value_sum, error_sum, eval_points_sum);
+            ArgumentNullException.ThrowIfNull(dc);
+            return AdaptiveIntegrateCore(f, c, dc, a, b, eps, order, maxdepth, discontinue_eval_points);
         }
 
-        private static (Complex value, ddouble error, long eval_points) LimitedDepthAndEvalIntegrateFiniteInterval(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order, int maxdepth, long discontinue_eval_points) {
-            Debug.Assert(maxdepth >= 0);
-            Debug.Assert(discontinue_eval_points >= 0);
+        private static (Complex value, ddouble error) IntegrateCore(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex>? dc,
+            ddouble a, ddouble b, GaussKronrodOrder order) {
 
-            PriorityQueue<(ddouble a, ddouble b, ddouble eps, int depth), long> queue = new();
-            queue.Enqueue((a, (a + b) / 2, eps, maxdepth), 0);
-            queue.Enqueue(((a + b) / 2, b, eps, maxdepth), 0);
-
-            long eval_points_sum = 0;
-            Complex value_sum = 0d;
-            ddouble error_sum = 0d;
-
-            while (queue.Count > 0) {
-                (a, b, eps, int depth) = queue.Dequeue();
-
-                (Complex value, ddouble error) = Integrate(f, c, a, b, order);
-
-                long eval_points = 1 + 2 * (int)order;
-                eval_points_sum += eval_points;
-
-                if (!(error > eps) || depth <= 0 || eval_points_sum > discontinue_eval_points) {
-                    value_sum += value;
-                    error_sum += error;
-                    continue;
-                }
-
-                ddouble h = ddouble.Ldexp(a + b, -1), eps_half = ddouble.Ldexp(eps, -1);
-                long priority = double.ILogB((double)error);
-                depth -= 1;
-                queue.Enqueue((a, h, eps_half, depth), -priority);
-                queue.Enqueue((h, b, eps_half, depth), -priority);
+            var points = ValidateAndGetPoints(f, c, a, b, order);
+            if (a == b) {
+                return (Complex.Zero, ddouble.Zero);
             }
 
-            return (value_sum, error_sum, eval_points_sum);
+            (Complex value, ddouble error, _) = IntegratePanel(f, c, dc, a, b, points);
+            return (value, error);
         }
 
-        private static (Complex value, ddouble error, long eval_points) AdaptiveIntegrateFiniteInterval(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order, int maxdepth, long discontinue_eval_points) {
-            if (maxdepth >= 0 && discontinue_eval_points >= 0) {
-                return LimitedDepthAndEvalIntegrateFiniteInterval(f, c, a, b, eps, order, maxdepth, discontinue_eval_points);
-            }
-            if (maxdepth >= 0) {
-                return LimitedDepthIntegrateFiniteInterval(f, c, a, b, eps, order, maxdepth);
-            }
-            if (discontinue_eval_points >= 0) {
-                return LimitedEvalIntegrateFiniteInterval(f, c, a, b, eps, order, discontinue_eval_points);
-            }
+        private static (Complex value, ddouble error, long eval_points) AdaptiveIntegrateCore(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex>? dc,
+            ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order, int maxdepth, long discontinue_eval_points) {
 
-            return UnlimitedIntegrateFiniteInterval(f, c, a, b, eps, order);
-        }
-
-        public static (Complex value, ddouble error, long eval_points) AdaptiveIntegrate(Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble eps, GaussKronrodOrder order = GaussKronrodOrder.G31K63, int maxdepth = -1, long discontinue_eval_points = -1) {
             if (maxdepth < -1) {
-                throw new ArgumentOutOfRangeException(nameof(maxdepth), "Invalid param. maxdepth=-1: infinite, maxdepth>=0: finite");
+                throw new ArgumentOutOfRangeException(nameof(maxdepth));
             }
             if (discontinue_eval_points < -1) {
-                throw new ArgumentOutOfRangeException(nameof(discontinue_eval_points), "Invalid param. discontinue_eval_points=-1: infinite, discontinue_eval_points>=0: finite");
+                throw new ArgumentOutOfRangeException(nameof(discontinue_eval_points));
             }
             if (!(eps >= 0d)) {
-                throw new ArgumentOutOfRangeException(nameof(eps), "Invalid param. eps must be nonnegative value");
+                throw new ArgumentOutOfRangeException(nameof(eps), "The tolerance must be nonnegative.");
             }
 
-            if (ddouble.IsFinite(a) && ddouble.IsFinite(b)) {
-                return AdaptiveIntegrateFiniteInterval(f, c, a, b, eps, order, maxdepth, discontinue_eval_points);
+            var points = ValidateAndGetPoints(f, c, a, b, order);
+            if (a == b) {
+                return (Complex.Zero, ddouble.Zero, 0);
             }
-            else {
-                throw new NotImplementedException("Not supported interval. must be finite interval");
+
+            long eval_points = points.Count;
+            (Complex value, ddouble error, ddouble scale) = IntegratePanel(f, c, dc, a, b, points);
+            if (eps == 0d) {
+                eps = ddouble.Ldexp(scale, -94);
             }
+
+            PriorityQueue<(ddouble a, ddouble b, ddouble eps, int depth, Complex value, ddouble error, ddouble scale), ddouble> queue = new();
+            queue.Enqueue((a, b, eps, 0, value, error, scale), -error);
+
+            Complex value_sum = Complex.Zero;
+            ddouble error_sum = ddouble.Zero;
+            while (queue.TryDequeue(out var panel, out _)) {
+                ddouble mid = panel.a + ddouble.Ldexp(panel.b - panel.a, -1);
+                bool can_split = (maxdepth < 0 || panel.depth < maxdepth)
+                    && (discontinue_eval_points < 0 || discontinue_eval_points - eval_points >= 2L * points.Count)
+                    && mid != panel.a && mid != panel.b;
+
+                // The embedded estimate can reach the arithmetic noise floor before the requested tolerance.
+                ddouble tolerance = ddouble.Max(panel.eps, ddouble.Ldexp(panel.scale, dc is null ? -94 : -99));
+                if (!can_split || !(panel.error > tolerance) || !ddouble.IsFinite(panel.error)) {
+                    value_sum += panel.value;
+                    error_sum += panel.error;
+                    continue;
+                }
+
+                ddouble half_eps = ddouble.Ldexp(panel.eps, -1);
+                int depth = panel.depth + 1;
+                var left = IntegratePanel(f, c, dc, panel.a, mid, points);
+                var right = IntegratePanel(f, c, dc, mid, panel.b, points);
+                queue.Enqueue((panel.a, mid, half_eps, depth, left.value, left.error, left.scale), -left.error);
+                queue.Enqueue((mid, panel.b, half_eps, depth, right.value, right.error, right.scale), -right.error);
+                eval_points += 2L * points.Count;
+            }
+
+            return (value_sum, error_sum, eval_points);
+        }
+
+        private static (Complex value, ddouble error, ddouble scale) IntegratePanel(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex>? dc,
+            ddouble a, ddouble b, ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)> points) {
+
+            ddouble width = b - a;
+            Complex gauss = Complex.Zero, kronrod = Complex.Zero;
+            ddouble scale = ddouble.Zero;
+
+            for (int i = 0; i < points.Count; i++) {
+                (ddouble x, ddouble wg, ddouble wk) = points[i];
+                ddouble t = MapNode(a, b, width, x);
+                Complex dz = dc is null ? DifferentiatePath(c, a, b, width, x) : dc(t);
+                Complex y = f(c(t)) * dz;
+                Complex weighted = wk * y;
+
+                kronrod += weighted;
+                if ((i & 1) == 1) {
+                    gauss += wg * y;
+                }
+                scale += ddouble.Max(ddouble.Abs(weighted.R), ddouble.Abs(weighted.I));
+            }
+
+            // The numerical derivative is taken in the normalized panel coordinate.
+            if (dc is not null) {
+                gauss *= width;
+                kronrod *= width;
+                scale *= ddouble.Abs(width);
+            }
+
+            return (kronrod, (kronrod - gauss).Norm, ddouble.Min(scale, ddouble.MaxValue));
+        }
+
+        private static ddouble MapNode(ddouble a, ddouble b, ddouble width, ddouble x) {
+            return x <= 0.5d ? a + x * width : b - (1d - x) * width;
+        }
+
+        private static Complex DifferentiatePath(Func<ddouble, Complex> c, ddouble a, ddouble b, ddouble width, ddouble x) {
+            // Center a 32nd-order finite difference at the node and keep its samples inside the panel.
+            ddouble h = ddouble.Min(1d / 64d, ddouble.Min(x, 1d - x) / stencil_radius);
+            Complex sum = Complex.Zero;
+            for (int i = stencil_radius; i >= 1; i--) {
+                ddouble dx = i * h;
+                sum += derivative_weights[i - 1] * (c(MapNode(a, b, width, x + dx)) - c(MapNode(a, b, width, x - dx)));
+            }
+            return sum / h;
+        }
+
+        private static ddouble[] CreateDerivativeWeights() {
+            ddouble[] weights = new ddouble[stencil_radius];
+            weights[0] = (ddouble)stencil_radius / (stencil_radius + 1);
+            for (int i = 1; i < stencil_radius; i++) {
+                weights[i] = -weights[i - 1] * (i * (stencil_radius - i)) / ((i + 1) * (stencil_radius + i + 1));
+            }
+            return weights;
+        }
+
+        private static ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)> ValidateAndGetPoints(
+            Func<Complex, Complex> f, Func<ddouble, Complex> c, ddouble a, ddouble b, GaussKronrodOrder order) {
+
+            ArgumentNullException.ThrowIfNull(f);
+            ArgumentNullException.ThrowIfNull(c);
+            if (!ddouble.IsFinite(b - a)) {
+                throw new ArgumentException("The integration interval must have finite endpoints and width.", $"{nameof(a)},{nameof(b)}");
+            }
+            if (!GaussKronrodPoints.Table.TryGetValue(order, out var points)) {
+                throw new ArgumentOutOfRangeException(nameof(order));
+            }
+            return points;
         }
     }
 }
