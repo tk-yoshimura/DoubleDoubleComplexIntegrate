@@ -1,0 +1,31 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.9.34902.65
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "DoubleDoubleComplexIntegrate", "DoubleDoubleComplexIntegrate\DoubleDoubleComplexIntegrate.csproj", "{5793684F-BDE5-4519-BFAB-E56DD198E810}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DoubleDoubleComplexIntegrateTests", "DoubleDoubleComplexIntegrateTests\DoubleDoubleComplexIntegrateTests.csproj", "{43615552-9532-4183-B9A7-30B6B170B74A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5793684F-BDE5-4519-BFAB-E56DD198E810}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5793684F-BDE5-4519-BFAB-E56DD198E810}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5793684F-BDE5-4519-BFAB-E56DD198E810}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5793684F-BDE5-4519-BFAB-E56DD198E810}.Release|Any CPU.Build.0 = Release|Any CPU
+		{43615552-9532-4183-B9A7-30B6B170B74A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{43615552-9532-4183-B9A7-30B6B170B74A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{43615552-9532-4183-B9A7-30B6B170B74A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{43615552-9532-4183-B9A7-30B6B170B74A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {1692398D-BEA0-49CB-8598-8C9B251D846D}
+	EndGlobalSection
+EndGlobal
