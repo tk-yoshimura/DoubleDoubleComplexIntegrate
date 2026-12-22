@@ -8,7 +8,8 @@ Double-double complex contour integration using Gauss–Kronrod quadrature over 
 
 ## Install
 
-
+[Download DLL](https://github.com/tk-yoshimura/DoubleDoubleComplexIntegrate/releases)\
+[Download Nuget](https://www.nuget.org/packages/tyoshimura.doubledouble.complexintegrate/)
 
 ## Usage
 
