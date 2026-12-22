@@ -4,7 +4,10 @@ Double-double complex contour integration using Gauss–Kronrod quadrature over 
 
 ## Requirement
 
-.NET 10.0
+.NET 10.0\
+[DoubleDouble](https://github.com/tk-yoshimura/DoubleDouble)\
+[DoubleDoubleComplex](https://github.com/tk-yoshimura/DoubleDoubleComplex)\
+[DoubleDoubleIntegrate](https://github.com/tk-yoshimura/DoubleDoubleIntegrate)
 
 ## Install
 
