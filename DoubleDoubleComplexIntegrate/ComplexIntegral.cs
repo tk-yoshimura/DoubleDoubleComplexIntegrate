@@ -56,7 +56,7 @@ namespace DoubleDoubleComplexIntegrate {
             Func<Complex, Complex> f, Func<ddouble, Complex> c, Func<ddouble, Complex>? dc,
             ddouble a, ddouble b, GaussKronrodOrder order) {
 
-            var points = ValidateAndGetPoints(f, c, a, b, order);
+            ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)> points = ValidateAndGetPoints(f, c, a, b, order);
             if (a == b) {
                 return (Complex.Zero, ddouble.Zero);
             }
@@ -79,7 +79,7 @@ namespace DoubleDoubleComplexIntegrate {
                 throw new ArgumentOutOfRangeException(nameof(eps), "The tolerance must be nonnegative.");
             }
 
-            var points = ValidateAndGetPoints(f, c, a, b, order);
+            ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)> points = ValidateAndGetPoints(f, c, a, b, order);
             if (a == b) {
                 return (Complex.Zero, ddouble.Zero, 0);
             }
@@ -95,7 +95,9 @@ namespace DoubleDoubleComplexIntegrate {
 
             Complex value_sum = Complex.Zero;
             ddouble error_sum = ddouble.Zero;
-            while (queue.TryDequeue(out var panel, out _)) {
+            while (queue.TryDequeue(
+                out (ddouble a, ddouble b, ddouble eps, int depth, Complex value, ddouble error, ddouble scale) panel, out _)) {
+
                 ddouble mid = panel.a + ddouble.Ldexp(panel.b - panel.a, -1);
                 bool can_split = (maxdepth < 0 || panel.depth < maxdepth)
                     && (discontinue_eval_points < 0 || discontinue_eval_points - eval_points >= 2L * points.Count)
@@ -111,8 +113,8 @@ namespace DoubleDoubleComplexIntegrate {
 
                 ddouble half_eps = ddouble.Ldexp(panel.eps, -1);
                 int depth = panel.depth + 1;
-                var left = IntegratePanel(f, c, dc, panel.a, mid, points);
-                var right = IntegratePanel(f, c, dc, mid, panel.b, points);
+                (Complex value, ddouble error, ddouble scale) left = IntegratePanel(f, c, dc, panel.a, mid, points);
+                (Complex value, ddouble error, ddouble scale) right = IntegratePanel(f, c, dc, mid, panel.b, points);
                 queue.Enqueue((panel.a, mid, half_eps, depth, left.value, left.error, left.scale), -left.error);
                 queue.Enqueue((mid, panel.b, half_eps, depth, right.value, right.error, right.scale), -right.error);
                 eval_points += 2L * points.Count;
@@ -185,7 +187,7 @@ namespace DoubleDoubleComplexIntegrate {
             if (!ddouble.IsFinite(b - a)) {
                 throw new ArgumentException("The integration interval must have finite endpoints and width.", $"{nameof(a)},{nameof(b)}");
             }
-            if (!GaussKronrodPoints.Table.TryGetValue(order, out var points)) {
+            if (!GaussKronrodPoints.Table.TryGetValue(order, out ReadOnlyCollection<(ddouble x, ddouble wg, ddouble wk)>? points)) {
                 throw new ArgumentOutOfRangeException(nameof(order));
             }
             return points;

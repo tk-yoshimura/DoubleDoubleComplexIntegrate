@@ -31,8 +31,10 @@ Complex Dc(ddouble t) => Complex.ImaginaryOne * C(t);
 
 ddouble end = 2 * ddouble.Pi;
 
-var numerical = ComplexIntegral.AdaptiveIntegrate(F, C, 0, end, eps: 1e-28);
-var analytic = ComplexIntegral.AdaptiveIntegrate(F, C, Dc, 0, end, eps: 1e-28);
+(Complex value, ddouble error, long eval_points) numerical =
+    ComplexIntegral.AdaptiveIntegrate(F, C, 0, end, eps: 1e-28);
+(Complex value, ddouble error, long eval_points) analytic =
+    ComplexIntegral.AdaptiveIntegrate(F, C, Dc, 0, end, eps: 1e-28);
 
 Console.WriteLine($"Numerical derivative: {numerical.value}");
 Console.WriteLine($"Analytic derivative:  {analytic.value}");

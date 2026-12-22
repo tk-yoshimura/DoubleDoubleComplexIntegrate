@@ -10,7 +10,8 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegrateDiagonalPolynomial() {
-            var result = ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (t, t), 0, 1, eps: 1e-28);
+            (Complex value, ddouble error, long eval_points) result =
+                ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (t, t), 0, 1, eps: 1e-28);
 
             ddouble two_thirds = (ddouble)2 / 3;
             AssertClose((-two_thirds, two_thirds), result.value, 1e-28);
@@ -19,8 +20,10 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegratePiecewiseLinearPath() {
-            var horizontal = ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (t, 0), 0, 1, eps: 1e-28);
-            var vertical = ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (1, t), 0, 1, eps: 1e-28);
+            (Complex value, ddouble error, long eval_points) horizontal =
+                ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (t, 0), 0, 1, eps: 1e-28);
+            (Complex value, ddouble error, long eval_points) vertical =
+                ComplexIntegral.AdaptiveIntegrate(z => z * z, t => (1, t), 0, 1, eps: 1e-28);
 
             ddouble third = (ddouble)1 / 3;
             AssertClose(third, horizontal.value, 1e-28);
@@ -30,7 +33,8 @@ namespace DoubleDoubleComplexIntegrateTest {
         [TestMethod]
         public void AdaptiveIntegrateCircleWithNumericalDerivative() {
             ddouble period = 2 * ddouble.Pi;
-            var result = ComplexIntegral.AdaptiveIntegrate(z => 1 / z, UnitCircle, 0, period, eps: 1e-28, discontinue_eval_points: 1024);
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
+                z => 1 / z, UnitCircle, 0, period, eps: 1e-28, discontinue_eval_points: 1024);
 
             AssertClose((0, period), result.value, 1e-28);
             Assert.IsTrue(result.error <= 1e-28);
@@ -39,7 +43,8 @@ namespace DoubleDoubleComplexIntegrateTest {
         [TestMethod]
         public void IntegrateCircleWithAnalyticDerivative() {
             ddouble period = 2 * ddouble.Pi;
-            var result = ComplexIntegral.Integrate(z => 1 / z, UnitCircle, UnitCircleDerivative, 0, period);
+            (Complex value, ddouble error) result =
+                ComplexIntegral.Integrate(z => 1 / z, UnitCircle, UnitCircleDerivative, 0, period);
 
             AssertClose((0, period), result.value, 1e-28);
             Assert.IsTrue(result.error <= 1e-28);
@@ -52,7 +57,8 @@ namespace DoubleDoubleComplexIntegrateTest {
                 return Parabola(t);
             }
 
-            var result = ComplexIntegral.Integrate(Complex.Conjugate, Path, 0, 1, GaussKronrodOrder.G4K9);
+            (Complex value, ddouble error) result =
+                ComplexIntegral.Integrate(Complex.Conjugate, Path, 0, 1, GaussKronrodOrder.G4K9);
             Complex expected = (1, (ddouble)1 / 3);
 
             AssertClose(expected, result.value, 1e-28);
@@ -61,7 +67,8 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegrateReversedParabola() {
-            var result = ComplexIntegral.AdaptiveIntegrate(Complex.Conjugate, Parabola, ParabolaDerivative, 1, 0, eps: 1e-28);
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
+                Complex.Conjugate, Parabola, ParabolaDerivative, 1, 0, eps: 1e-28);
 
             AssertClose((-1, -(ddouble)1 / 3), result.value, 1e-28);
             Assert.IsTrue(result.error <= 1e-28);
@@ -71,7 +78,7 @@ namespace DoubleDoubleComplexIntegrateTest {
         public void AdaptiveIntegrateRefinesUntilTolerance() {
             const double tolerance = 1e-12;
             int evaluations = 0;
-            var result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                 z => { evaluations++; return Complex.Exp(z); },
                 t => t, _ => Complex.One, 0, 1, tolerance, LowOrder);
 
@@ -88,9 +95,12 @@ namespace DoubleDoubleComplexIntegrateTest {
             Complex Path(ddouble t) => ddouble.Ldexp(t - a, -1020);
             static Complex Tangent(ddouble _) => ddouble.Ldexp(1, -1020);
 
-            var fixed_result = ComplexIntegral.Integrate(Complex.Exp, Path, Tangent, a, b, LowOrder);
-            var depth_zero = ComplexIntegral.AdaptiveIntegrate(Complex.Exp, Path, Tangent, a, b, 1e-20, LowOrder, maxdepth: 0);
-            var depth_one = ComplexIntegral.AdaptiveIntegrate(Complex.Exp, Path, Tangent, a, b, 1e-20, LowOrder, maxdepth: 1);
+            (Complex value, ddouble error) fixed_result =
+                ComplexIntegral.Integrate(Complex.Exp, Path, Tangent, a, b, LowOrder);
+            (Complex value, ddouble error, long eval_points) depth_zero = ComplexIntegral.AdaptiveIntegrate(
+                Complex.Exp, Path, Tangent, a, b, 1e-20, LowOrder, maxdepth: 0);
+            (Complex value, ddouble error, long eval_points) depth_one = ComplexIntegral.AdaptiveIntegrate(
+                Complex.Exp, Path, Tangent, a, b, 1e-20, LowOrder, maxdepth: 1);
 
             Assert.AreEqual(fixed_result.value, depth_zero.value);
             Assert.AreEqual(fixed_result.error, depth_zero.error);
@@ -103,7 +113,7 @@ namespace DoubleDoubleComplexIntegrateTest {
         public void AdaptiveIntegrateHonorsEvaluationBudget() {
             foreach ((long budget, long expected_evaluations) in new (long, long)[] { (0, 7), (20, 7), (21, 21), (34, 21), (35, 35) }) {
                 int evaluations = 0;
-                var result = ComplexIntegral.AdaptiveIntegrate(
+                (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                     z => { evaluations++; return Complex.Exp(z); },
                     t => t, _ => Complex.One, 0, 1, 1e-20, LowOrder, discontinue_eval_points: budget);
 
@@ -117,8 +127,10 @@ namespace DoubleDoubleComplexIntegrateTest {
         public void ZeroWidthIntervalSkipsCallbacks() {
             static Complex UnexpectedCall() => throw new InvalidOperationException("The interval has zero width.");
 
-            var fixed_result = ComplexIntegral.Integrate(_ => UnexpectedCall(), _ => UnexpectedCall(), 2, 2);
-            var adaptive_result = ComplexIntegral.AdaptiveIntegrate(_ => UnexpectedCall(), _ => UnexpectedCall(), _ => UnexpectedCall(), 2, 2, eps: 0);
+            (Complex value, ddouble error) fixed_result =
+                ComplexIntegral.Integrate(_ => UnexpectedCall(), _ => UnexpectedCall(), 2, 2);
+            (Complex value, ddouble error, long eval_points) adaptive_result = ComplexIntegral.AdaptiveIntegrate(
+                _ => UnexpectedCall(), _ => UnexpectedCall(), _ => UnexpectedCall(), 2, 2, eps: 0);
 
             Assert.AreEqual((Complex.Zero, ddouble.Zero), fixed_result);
             Assert.AreEqual((Complex.Zero, ddouble.Zero, 0L), adaptive_result);
@@ -126,7 +138,8 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AutomaticToleranceHandlesCancellation() {
-            var result = ComplexIntegral.AdaptiveIntegrate(z => z * z, UnitCircle, UnitCircleDerivative, 0, 2 * ddouble.Pi, eps: 0);
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
+                z => z * z, UnitCircle, UnitCircleDerivative, 0, 2 * ddouble.Pi, eps: 0);
 
             AssertClose(Complex.Zero, result.value, 1e-28);
             Assert.IsTrue(result.error <= 1e-28);
@@ -156,7 +169,7 @@ namespace DoubleDoubleComplexIntegrateTest {
             Complex pole = (2, -1);
             ddouble angle = 4 * ddouble.Pi;
 
-            var result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                 z => 1 / (z - pole), t => pole + 3 * UnitCircle(t), angle, 0, eps: 1e-27);
 
             AssertClose((0, -angle), result.value, 1e-27);
@@ -165,7 +178,7 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegrateCircleWithExteriorPole() {
-            var result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                 z => 1 / (z - 2), UnitCircle, UnitCircleDerivative, 0, 2 * ddouble.Pi, eps: 1e-27, maxdepth: 12);
 
             AssertClose(Complex.Zero, result.value, 1e-27);
@@ -174,7 +187,8 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void IntegrateConjugateAlongSpiral() {
-            var result = ComplexIntegral.Integrate(Complex.Conjugate, t => (1 + t) * UnitCircle(3 * t), 0, 1);
+            (Complex value, ddouble error) result =
+                ComplexIntegral.Integrate(Complex.Conjugate, t => (1 + t) * UnitCircle(3 * t), 0, 1);
 
             AssertClose((1.5, 7), result.value, 1e-27);
             Assert.IsTrue(result.error <= 1e-27);
@@ -182,7 +196,8 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegrateConstantPathWithAutomaticTolerance() {
-            var result = ComplexIntegral.AdaptiveIntegrate(Complex.Exp, _ => (2, -1), -5, 1, eps: 0, order: LowOrder);
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
+                Complex.Exp, _ => (2, -1), -5, 1, eps: 0, order: LowOrder);
 
             Assert.AreEqual(Complex.Zero, result.value);
             Assert.AreEqual(ddouble.Zero, result.error);
@@ -201,7 +216,7 @@ namespace DoubleDoubleComplexIntegrateTest {
                 return (0, 3);
             }
 
-            var result = ComplexIntegral.Integrate(z => z, Path, Tangent, -2, -1);
+            (Complex value, ddouble error) result = ComplexIntegral.Integrate(z => z, Path, Tangent, -2, -1);
 
             AssertClose((7.5, 6), result.value, 1e-28);
             Assert.IsTrue(result.error <= 1e-28);
@@ -215,7 +230,7 @@ namespace DoubleDoubleComplexIntegrateTest {
                 return 1 / (1 + x * x);
             }
 
-            var result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                 Peak, t => t, _ => Complex.One, 0, 1, tolerance, LowOrder, maxdepth: 16, discontinue_eval_points: 8192);
             ddouble expected = (ddouble.Atan(12) + ddouble.Atan(20)) / 32;
 
@@ -229,9 +244,9 @@ namespace DoubleDoubleComplexIntegrateTest {
             static Complex Path(ddouble t) => t;
             static Complex Tangent(ddouble _) => Complex.One;
 
-            var depth_limited = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) depth_limited = ComplexIntegral.AdaptiveIntegrate(
                 Complex.Exp, Path, Tangent, 0, 1, 1e-20, LowOrder, maxdepth: 1, discontinue_eval_points: 35);
-            var budget_limited = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) budget_limited = ComplexIntegral.AdaptiveIntegrate(
                 Complex.Exp, Path, Tangent, 0, 1, 1e-20, LowOrder, maxdepth: 2, discontinue_eval_points: 20);
 
             Assert.AreEqual(21L, depth_limited.eval_points);
@@ -248,7 +263,7 @@ namespace DoubleDoubleComplexIntegrateTest {
                     return z;
                 }
 
-                var result = ComplexIntegral.AdaptiveIntegrate(
+                (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                     Integrand, Parabola, ParabolaDerivative, 0, 1, 1e-28, order, maxdepth: 0);
 
                 Assert.AreEqual(2 * (int)order + 1, evaluations, order.ToString());
@@ -260,7 +275,7 @@ namespace DoubleDoubleComplexIntegrateTest {
 
         [TestMethod]
         public void AdaptiveIntegratePropagatesNaNWithoutRefinement() {
-            var result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error, long eval_points) result = ComplexIntegral.AdaptiveIntegrate(
                 _ => Complex.NaN, t => t, _ => Complex.One, 0, 1, 1e-28, LowOrder, discontinue_eval_points: 21);
 
             Assert.IsTrue(Complex.IsNaN(result.value));
@@ -276,8 +291,9 @@ namespace DoubleDoubleComplexIntegrateTest {
             static Complex Path(ddouble t) => t;
             static Complex Tangent(ddouble _) => Complex.One;
 
-            var fixed_result = ComplexIntegral.Integrate(Sample, Path, Tangent, a, b, LowOrder);
-            var adaptive_result = ComplexIntegral.AdaptiveIntegrate(
+            (Complex value, ddouble error) fixed_result =
+                ComplexIntegral.Integrate(Sample, Path, Tangent, a, b, LowOrder);
+            (Complex value, ddouble error, long eval_points) adaptive_result = ComplexIntegral.AdaptiveIntegrate(
                 Sample, Path, Tangent, a, b, 1e-40, LowOrder, discontinue_eval_points: 21);
 
             Assert.IsTrue(fixed_result.error > 1e-40);
